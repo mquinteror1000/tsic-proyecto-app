@@ -42,3 +42,6 @@ __screenshots__/
 # System files
 .DS_Store
 Thumbs.db
+
+# Salida del build de CI (task npm-build de Tekton)
+/ci-dist

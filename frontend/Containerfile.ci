@@ -1,0 +1,6 @@
+# Imagen que construye el pipeline de Tekton (tsic-frontend-pipeline).
+# La app ya viene compilada en ci-dist/ por la task npm-build; aqui solo se empaqueta en nginx.
+# Para construir en local sin Tekton usa el Containerfile (multi-etapa).
+FROM nginx:1.25-alpine
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY ci-dist/ /usr/share/nginx/html/
