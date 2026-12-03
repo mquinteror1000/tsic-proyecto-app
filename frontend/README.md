@@ -1,59 +1,29 @@
-# CafeteriaTsic
+# Café tsic · frontend (Angular 21)
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 21.2.19.
+Tienda en línea de Café tsic: menú público, cuentas de usuario, carrito, pedidos con
+seguimiento en vivo, puntos de lealtad (10% de cada compra, 1 punto = $1) y un área para
+los trabajadores (tablero de órdenes y administración de productos).
 
-## Development server
+| Ruta | Quién | Qué hace |
+|---|---|---|
+| `/` | todos | Menú. Para agregar al carrito hay que iniciar sesión. Botón «Comprar con puntos» si alcanza el saldo |
+| `/registro`, `/entrar` | clientes | Registro (nombre, apellido, usuario, contraseña, nombre en tu vaso) e inicio de sesión |
+| `/mis-pedidos` | clientes | Pendientes, listos para recoger y pedidos anteriores (productos, total, fecha, puntos) |
+| `/tablero` | trabajadores | Órdenes: recibida → en preparación → terminado → entregado |
+| `/productos` | trabajadores | Agregar, editar (imagen, título, descripción, precio, inventario) y eliminar productos |
 
-To start a local development server, run:
+Las APIs las sirve el Ingress: `/api/catalogo` (svc-catalogo), `/api/pedidos` (svc-pedidos),
+`/api/auth` y `/api/lealtad` (svc-lealtad).
 
-```bash
-ng serve
-```
-
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
-
-## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
-
-```bash
-ng generate component component-name
-```
-
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+## Desarrollo
 
 ```bash
-ng generate --help
+npm ci
+npm start            # proxy a https://cafetsic.com (APIs de producción)
+npm run start:local  # proxy a los servicios en localhost:5101/5102/5103 (proxy.local.json)
+npm test             # pruebas unitarias (vitest)
+npm run build        # dist/cafeteria-tsic/browser
 ```
 
-## Building
-
-To build the project run:
-
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+En el clúster, Tekton compila con la task `npm-build` y empaqueta con `Containerfile.ci`
+(nginx). `Containerfile` es la versión multi-etapa para construir sin Tekton.

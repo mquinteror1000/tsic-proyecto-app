@@ -1,0 +1,6 @@
+{
+  "/api/catalogo": { "target": "http://localhost:5101", "secure": false },
+  "/api/pedidos": { "target": "http://localhost:5102", "secure": false },
+  "/api/auth": { "target": "http://localhost:5103", "secure": false },
+  "/api/lealtad": { "target": "http://localhost:5103", "secure": false }
+}
