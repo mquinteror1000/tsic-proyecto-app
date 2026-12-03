@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { SesionService } from './core/sesion.service';
 import { AvisosService, CarritoService, PesosPipe, PuntosPipe } from './core/infra';
+import { ANUNCIO, VERSION_TIENDA } from './core/anuncio';
 import { HORARIO, abiertoAhora, iconoCategoria, mensajeError, urlImagen } from './core/modelos';
 
 @Component({
@@ -52,6 +53,10 @@ import { HORARIO, abiertoAhora, iconoCategoria, mensajeError, urlImagen } from '
       </div>
     </header>
 
+    @if (anuncio) {
+      <div class="anuncio" role="status">📣 {{ anuncio }}</div>
+    }
+
     <main class="contenido">
       <router-outlet />
     </main>
@@ -59,7 +64,7 @@ import { HORARIO, abiertoAhora, iconoCategoria, mensajeError, urlImagen } from '
     <footer class="pie">
       <img src="img/logo-cafetsic.png" alt="" width="36" height="31" />
       <p>Café tsic · Facultad de Ingeniería, UNAM · Servicio de {{ horario }}</p>
-      <p class="tenue">Construido con Tekton, desplegado por Argo CD, vigilado por Prometheus.</p>
+      <p class="tenue">Construido con Tekton, desplegado por Argo CD, vigilado por Prometheus · versión {{ version }}</p>
     </footer>
 
     @if (carrito.abierto()) {
@@ -120,6 +125,8 @@ export class App {
   protected sesion = inject(SesionService);
   protected carrito = inject(CarritoService);
   protected avisos = inject(AvisosService);
+  protected readonly anuncio = ANUNCIO;
+  protected readonly version = VERSION_TIENDA;
   private http = inject(HttpClient);
   private router = inject(Router);
 
