@@ -1,0 +1,60 @@
+# Task: compila el frontend Angular (npm ci + build) fuera de kaniko
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: npm-build
+  namespace: tekton-pipelines
+spec:
+  params:
+  - default: .
+    description: Carpeta del proyecto dentro del workspace
+    name: context-dir
+    type: string
+  - description: Carpeta de salida del build, relativa a context-dir (ej. dist/mi-app/browser)
+    name: dist-dir
+    type: string
+  - default: ci-dist
+    description: Donde se dejan los estaticos, relativo a context-dir
+    name: output-dir
+    type: string
+  - default: build
+    name: build-script
+    type: string
+  steps:
+  - computeResources:
+      limits:
+        cpu: 1500m
+        memory: 1536Mi
+      requests:
+        cpu: 500m
+        memory: 768Mi
+    env:
+    - name: NODE_OPTIONS
+      value: --max-old-space-size=1024
+    - name: NG_CLI_ANALYTICS
+      value: 'false'
+    - name: CI
+      value: 'true'
+    image: node:22-alpine
+    name: build
+    script: |
+      #!/bin/sh
+      set -eu
+      SRC="$(workspaces.source.path)/$(params.context-dir)"
+      cd "$SRC"
+      tar --exclude=./node_modules --exclude=./.angular --exclude=./dist --exclude=./.git -cf - . | tar -xf - -C /work
+      cd /work
+      npm ci --no-audit --no-fund
+      npm run "$(params.build-script)"
+      test -d "$(params.dist-dir)" || { echo "No existe $(params.dist-dir) despues del build"; exit 1; }
+      rm -rf "$SRC/$(params.output-dir)"
+      cp -r "$(params.dist-dir)" "$SRC/$(params.output-dir)"
+      echo "Estaticos listos en $(params.output-dir):"; du -sh "$SRC/$(params.output-dir)"
+    volumeMounts:
+    - mountPath: /work
+      name: work
+  volumes:
+  - emptyDir: {}
+    name: work
+  workspaces:
+  - name: source

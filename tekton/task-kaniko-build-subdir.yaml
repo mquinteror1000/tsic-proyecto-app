@@ -1,0 +1,42 @@
+# Task: construye y publica la imagen de un subdirectorio con kaniko (tag = SHA del commit)
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: kaniko-build-subdir
+  namespace: tekton-pipelines
+spec:
+  params:
+  - name: image
+    type: string
+  - default: .
+    name: context-dir
+    type: string
+  - default: Containerfile
+    name: dockerfile
+    type: string
+  steps:
+  - args:
+    - --dockerfile=$(workspaces.source.path)/$(params.context-dir)/$(params.dockerfile)
+    - --context=$(workspaces.source.path)/$(params.context-dir)
+    - --destination=$(params.image)
+    computeResources:
+      limits:
+        cpu: 1500m
+        memory: 1792Mi
+      requests:
+        cpu: 500m
+        memory: 1Gi
+    image: gcr.io/kaniko-project/executor:v1.23.2
+    name: build-and-push
+    volumeMounts:
+    - mountPath: /kaniko/.docker
+      name: docker-config
+  volumes:
+  - name: docker-config
+    secret:
+      items:
+      - key: .dockerconfigjson
+        path: config.json
+      secretName: dockerhub-kaniko
+  workspaces:
+  - name: source

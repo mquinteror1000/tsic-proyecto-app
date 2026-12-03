@@ -1,0 +1,164 @@
+# Pipeline: clonar -> compilar frontend -> construir 4 imagenes -> actualizar repo GitOps
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: tsic-frontend-pipeline
+  namespace: tekton-pipelines
+spec:
+  params:
+  - name: app-repo-url
+    type: string
+  - name: git-revision
+    type: string
+  - name: image-repo
+    type: string
+  - name: gitops-repo-url
+    type: string
+  - default: frontend
+    name: context-dir
+    type: string
+  - default: tienda/frontend-deployment.yaml
+    name: manifest-path
+    type: string
+  tasks:
+  - name: fetch-source
+    params:
+    - name: url
+      value: $(params.app-repo-url)
+    - name: revision
+      value: $(params.git-revision)
+    taskRef:
+      kind: Task
+      name: git-clone-simple
+    workspaces:
+    - name: output
+      workspace: shared-workspace
+  - name: build-frontend-app
+    params:
+    - name: context-dir
+      value: frontend
+    - name: dist-dir
+      value: dist/cafeteria-tsic/browser
+    runAfter:
+    - fetch-source
+    taskRef:
+      kind: Task
+      name: npm-build
+    workspaces:
+    - name: source
+      workspace: shared-workspace
+  - name: build-frontend
+    params:
+    - name: image
+      value: $(params.image-repo):$(params.git-revision)
+    - name: context-dir
+      value: frontend
+    - name: dockerfile
+      value: Containerfile.ci
+    runAfter:
+    - build-frontend-app
+    taskRef:
+      kind: Task
+      name: kaniko-build-subdir
+    workspaces:
+    - name: source
+      workspace: shared-workspace
+  - name: build-catalogo
+    params:
+    - name: image
+      value: docker.io/mquinteror1000/tsic-svc-catalogo:$(params.git-revision)
+    - name: context-dir
+      value: svc-catalogo
+    runAfter:
+    - fetch-source
+    taskRef:
+      kind: Task
+      name: kaniko-build-subdir
+    workspaces:
+    - name: source
+      workspace: shared-workspace
+  - name: build-pedidos
+    params:
+    - name: image
+      value: docker.io/mquinteror1000/tsic-svc-pedidos:$(params.git-revision)
+    - name: context-dir
+      value: svc-pedidos
+    runAfter:
+    - fetch-source
+    taskRef:
+      kind: Task
+      name: kaniko-build-subdir
+    workspaces:
+    - name: source
+      workspace: shared-workspace
+  - name: build-lealtad
+    params:
+    - name: image
+      value: docker.io/mquinteror1000/tsic-svc-lealtad:$(params.git-revision)
+    - name: context-dir
+      value: svc-lealtad
+    runAfter:
+    - fetch-source
+    taskRef:
+      kind: Task
+      name: kaniko-build-subdir
+    workspaces:
+    - name: source
+      workspace: shared-workspace
+  - name: update-gitops-frontend
+    params:
+    - name: gitops-repo
+      value: $(params.gitops-repo-url)
+    - name: manifest-path
+      value: tienda/frontend-deployment.yaml
+    - name: image-tag
+      value: $(params.image-repo):$(params.git-revision)
+    runAfter:
+    - build-frontend
+    taskRef:
+      kind: Task
+      name: update-gitops-manifest
+  - name: update-gitops-catalogo
+    params:
+    - name: gitops-repo
+      value: $(params.gitops-repo-url)
+    - name: manifest-path
+      value: tienda/svc-catalogo.yaml
+    - name: image-tag
+      value: docker.io/mquinteror1000/tsic-svc-catalogo:$(params.git-revision)
+    runAfter:
+    - build-catalogo
+    - update-gitops-frontend
+    taskRef:
+      kind: Task
+      name: update-gitops-manifest
+  - name: update-gitops-pedidos
+    params:
+    - name: gitops-repo
+      value: $(params.gitops-repo-url)
+    - name: manifest-path
+      value: tienda/svc-pedidos.yaml
+    - name: image-tag
+      value: docker.io/mquinteror1000/tsic-svc-pedidos:$(params.git-revision)
+    runAfter:
+    - build-pedidos
+    - update-gitops-catalogo
+    taskRef:
+      kind: Task
+      name: update-gitops-manifest
+  - name: update-gitops-lealtad
+    params:
+    - name: gitops-repo
+      value: $(params.gitops-repo-url)
+    - name: manifest-path
+      value: tienda/svc-lealtad.yaml
+    - name: image-tag
+      value: docker.io/mquinteror1000/tsic-svc-lealtad:$(params.git-revision)
+    runAfter:
+    - build-lealtad
+    - update-gitops-pedidos
+    taskRef:
+      kind: Task
+      name: update-gitops-manifest
+  workspaces:
+  - name: shared-workspace

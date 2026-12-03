@@ -1,0 +1,79 @@
+# Triggers: webhook de GitHub (push) -> EventListener -> TriggerTemplate -> PipelineRun
+apiVersion: triggers.tekton.dev/v1beta1
+kind: TriggerBinding
+metadata:
+  name: github-push-binding
+  namespace: tekton-pipelines
+spec:
+  params:
+  - name: git-revision
+    value: $(body.head_commit.id)
+  - name: git-repo-url
+    value: $(body.repository.clone_url)
+---
+apiVersion: triggers.tekton.dev/v1beta1
+kind: TriggerTemplate
+metadata:
+  name: tsic-frontend-triggertemplate
+  namespace: tekton-pipelines
+spec:
+  params:
+  - name: git-revision
+  - name: git-repo-url
+  resourcetemplates:
+  - apiVersion: tekton.dev/v1
+    kind: PipelineRun
+    metadata:
+      generateName: tsic-frontend-run-
+    spec:
+      params:
+      - name: app-repo-url
+        value: $(tt.params.git-repo-url)
+      - name: git-revision
+        value: $(tt.params.git-revision)
+      - name: image-repo
+        value: docker.io/mquinteror1000/tsic-frontend
+      - name: gitops-repo-url
+        value: https://github.com/mquinteror1000/tsic-proyecto-gitops.git
+      - name: context-dir
+        value: frontend
+      - name: manifest-path
+        value: tienda/frontend-deployment.yaml
+      pipelineRef:
+        name: tsic-frontend-pipeline
+      taskRunTemplate:
+        serviceAccountName: tekton-cicd-sa
+      workspaces:
+      - name: shared-workspace
+        volumeClaimTemplate:
+          spec:
+            accessModes:
+            - ReadWriteOnce
+            resources:
+              requests:
+                storage: 500Mi
+            storageClassName: nfs-csi
+---
+apiVersion: triggers.tekton.dev/v1beta1
+kind: EventListener
+metadata:
+  name: github-listener
+  namespace: tekton-pipelines
+spec:
+  namespaceSelector: {}
+  resources: {}
+  serviceAccountName: tekton-cicd-sa
+  triggers:
+  - bindings:
+    - kind: TriggerBinding
+      ref: github-push-binding
+    interceptors:
+    - params:
+      - name: filter
+        value: body.repository.full_name == 'mquinteror1000/tsic-proyecto-app'
+      ref:
+        kind: ClusterInterceptor
+        name: cel
+    name: tsic-proyecto-app-push
+    template:
+      ref: tsic-frontend-triggertemplate

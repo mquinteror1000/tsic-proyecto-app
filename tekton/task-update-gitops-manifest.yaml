@@ -1,0 +1,43 @@
+# Task: actualiza el tag de imagen de UN servicio en el repo GitOps (solo su imagen, no sidecars)
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: update-gitops-manifest
+  namespace: tekton-pipelines
+spec:
+  params:
+  - name: gitops-repo
+    type: string
+  - name: manifest-path
+    type: string
+  - name: image-tag
+    type: string
+  steps:
+  - computeResources: {}
+    image: alpine/git:2.45.2
+    name: update-manifest
+    script: |
+      #!/bin/sh
+      set -eu
+      git config --global user.email "tekton@cafetsic.com"
+      git config --global user.name "Tekton CI"
+      git config --global credential.helper 'store --file=/tekton/creds/.git-credentials'
+      git clone $(params.gitops-repo) /tmp/gitops
+      cd /tmp/gitops
+
+      TAG="$(params.image-tag)"
+      REPO="${TAG%:*}"            # docker.io/usuario/imagen (sin el tag)
+      MANIFIESTO="$(params.manifest-path)"
+      # Solo se reemplaza la imagen de ESTE repositorio. Antes se reemplazaban todas las
+      # lineas "image:" del archivo, y eso pisaba los sidecars (p. ej. nginx-prometheus-exporter).
+      if ! grep -q "image: ${REPO}:" "$MANIFIESTO"; then
+        echo "ERROR: $MANIFIESTO no tiene ninguna linea 'image: ${REPO}:'"; exit 1
+      fi
+      sed -i "s|image: ${REPO}:[^[:space:]]*|image: ${TAG}|g" "$MANIFIESTO"
+      grep -n "image:" "$MANIFIESTO"
+
+      git add "$MANIFIESTO"
+      git commit -m "ci: actualizar $MANIFIESTO a $TAG" || exit 0
+      # Reintentos por si otro commit llego al repo GitOps mientras tanto
+      for i in 1 2 3; do git push origin main && exit 0; git pull --rebase origin main; done
+      exit 1

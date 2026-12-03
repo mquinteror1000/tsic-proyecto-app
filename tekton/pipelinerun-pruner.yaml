@@ -1,0 +1,65 @@
+# CronJob: conserva solo las ultimas 10 corridas por pipeline
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: pipelinerun-pruner
+  namespace: tekton-pipelines
+spec:
+  concurrencyPolicy: Forbid
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    metadata:
+      creationTimestamp: null
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          creationTimestamp: null
+        spec:
+          containers:
+          - args:
+            - |
+              set -eu
+              ns=tekton-pipelines
+              pipelines=$(kubectl -n $ns get pipelineruns \
+                -o jsonpath='{range .items[*]}{.metadata.labels.tekton\.dev/pipeline}{"\n"}{end}' | sort -u)
+              for p in $pipelines; do
+                # Solo corridas terminadas (con completionTime), de la mas vieja a la mas nueva
+                viejas=$(kubectl -n $ns get pipelineruns -l tekton.dev/pipeline="$p" \
+                  --sort-by=.metadata.creationTimestamp \
+                  -o jsonpath='{range .items[*]}{.metadata.name} {.status.completionTime}{"\n"}{end}' \
+                  | awk -v k="$KEEP" 'NF==2 {a[++n]=$1} END {for (i=1; i<=n-k; i++) print a[i]}')
+                total=$(echo "$viejas" | grep -c . || true)
+                echo "$p: se borran $total corridas (se conservan las $KEEP mas recientes terminadas)"
+                [ "$total" -gt 0 ] && echo "$viejas" | xargs kubectl -n $ns delete pipelinerun --wait=false
+              done
+              echo "Listo."
+            command:
+            - /bin/sh
+            - -c
+            env:
+            - name: KEEP
+              value: '10'
+            image: alpine/k8s:1.30.14
+            imagePullPolicy: IfNotPresent
+            name: prune
+            resources:
+              limits:
+                cpu: 200m
+                memory: 128Mi
+              requests:
+                cpu: 10m
+                memory: 32Mi
+            terminationMessagePath: /dev/termination-log
+            terminationMessagePolicy: File
+          dnsPolicy: ClusterFirst
+          restartPolicy: Never
+          schedulerName: default-scheduler
+          securityContext: {}
+          serviceAccount: pipelinerun-pruner
+          serviceAccountName: pipelinerun-pruner
+          terminationGracePeriodSeconds: 30
+      ttlSecondsAfterFinished: 86400
+  schedule: 17 * * * *
+  successfulJobsHistoryLimit: 1
+  suspend: false

@@ -1,0 +1,24 @@
+# Task: clona el repo de la app en el workspace compartido
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: git-clone-simple
+  namespace: tekton-pipelines
+spec:
+  params:
+  - name: url
+    type: string
+  - default: main
+    name: revision
+    type: string
+  steps:
+  - computeResources: {}
+    image: alpine/git:2.45.2
+    name: clone
+    script: |
+      rm -rf $(workspaces.output.path)/* $(workspaces.output.path)/.[!.]*
+      git clone $(params.url) $(workspaces.output.path)
+      cd $(workspaces.output.path)
+      git checkout $(params.revision)
+  workspaces:
+  - name: output
