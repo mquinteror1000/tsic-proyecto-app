@@ -1,6 +1,6 @@
 # Triggers: webhook de GitHub (push) -> EventListener -> TriggerTemplate -> PipelineRun
-# Workspace en NFS como ReadWriteMany: con el feature-flag coschedule=disabled los pods del pipeline
-# se reparten entre los workers (antes el affinity assistant ponia los 13 en el mismo nodo).
+# Workspace en NFS (ReadWriteMany). Tekton conserva coschedule=workspaces (por defecto): todo el
+# pipeline corre en un mismo worker. Repartirlo se probo (2026-12-03) y no fue mas rapido.
 apiVersion: triggers.tekton.dev/v1beta1
 kind: TriggerBinding
 metadata:

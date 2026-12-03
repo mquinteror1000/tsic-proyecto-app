@@ -159,10 +159,6 @@ kubectl apply -f https://storage.googleapis.com/tekton-releases/pipeline/previou
 kubectl apply -f https://storage.googleapis.com/tekton-releases/triggers/previous/v0.30.1/release.yaml
 kubectl apply -f https://storage.googleapis.com/tekton-releases/triggers/previous/v0.30.1/interceptors.yaml
 
-# 1b. Repartir los pods del pipeline entre los workers (el workspace vive en NFS, ReadWriteMany).
-#     Con el valor por defecto (coschedule=workspaces) Tekton pone todo el pipeline en un solo nodo.
-kubectl -n tekton-pipelines patch cm feature-flags --type merge -p '{"data":{"coschedule":"disabled"}}'
-
 # 2. Secrets (los valores reales NUNCA van a Git)
 kubectl -n tekton-pipelines create secret docker-registry dockerhub-kaniko \
   --docker-server=https://index.docker.io/v1/ --docker-username='<USUARIO>' --docker-password='<TOKEN>'
