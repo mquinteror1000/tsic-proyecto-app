@@ -7,6 +7,7 @@
 """
 import os
 import re
+import random
 import time
 import json
 import base64
@@ -145,12 +146,38 @@ def exigir_trabajador():
     return None
 
 
+# ---------------------------------------------------------------- inyeccion de fallas (Demo 3)
+# FALLA_5XX_PORCENTAJE (0-100) en el Deployment hace que ese % de peticiones /api/ respondan 500.
+# Se enciende y apaga con un commit en el repo GitOps; 0 o ausente = apagado.
+# /health y /metrics nunca fallan: el pod sigue Ready y Prometheus sigue midiendo.
+class FallaInyectada(RuntimeError):
+    pass
+
+
+def porcentaje_falla(valor):
+    try:
+        return min(max(float(valor), 0.0), 100.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+FALLA_5XX_PORCENTAJE = porcentaje_falla(os.environ.get("FALLA_5XX_PORCENTAJE", "0"))
+if FALLA_5XX_PORCENTAJE:
+    log("WARNING", "inyeccion de fallas ACTIVA", porcentaje=FALLA_5XX_PORCENTAJE)
+
+
+def inyectar_falla():
+    if FALLA_5XX_PORCENTAJE and request.path.startswith("/api/") and random.random() * 100 < FALLA_5XX_PORCENTAJE:
+        raise FallaInyectada(f"falla inyectada para la demo (FALLA_5XX_PORCENTAJE={FALLA_5XX_PORCENTAJE:g})")
+
+
 # ---------------------------------------------------------------- middleware y metricas
 @app.before_request
 def antes():
     request.start_time = time.time()
     if request.path.startswith("/api/"):
         asegurar_esquema()
+    inyectar_falla()
 
 
 @app.after_request
