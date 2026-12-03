@@ -1,4 +1,6 @@
 # Triggers: webhook de GitHub (push) -> EventListener -> TriggerTemplate -> PipelineRun
+# Workspace en NFS como ReadWriteMany: con el feature-flag coschedule=disabled los pods del pipeline
+# se reparten entre los workers (antes el affinity assistant ponia los 13 en el mismo nodo).
 apiVersion: triggers.tekton.dev/v1beta1
 kind: TriggerBinding
 metadata:
@@ -48,7 +50,7 @@ spec:
         volumeClaimTemplate:
           spec:
             accessModes:
-            - ReadWriteOnce
+            - ReadWriteMany
             resources:
               requests:
                 storage: 500Mi
