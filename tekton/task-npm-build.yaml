@@ -1,4 +1,4 @@
-# Task: compila el frontend Angular (npm ci + build) fuera de kaniko
+# Task: instala dependencias, corre las pruebas (opcional) y compila el frontend Angular fuera de kaniko
 apiVersion: tekton.dev/v1
 kind: Task
 metadata:
@@ -20,6 +20,10 @@ spec:
   - default: build
     name: build-script
     type: string
+  - name: test-script
+    type: string
+    default: ''
+    description: script de npm con las pruebas (vacío = no correr pruebas)
   steps:
   - computeResources:
       limits:
@@ -45,6 +49,10 @@ spec:
       tar --exclude=./node_modules --exclude=./.angular --exclude=./dist --exclude=./.git -cf - . | tar -xf - -C /work
       cd /work
       npm ci --no-audit --no-fund
+      if [ -n "$(params.test-script)" ]; then
+        echo "== Pruebas: npm run $(params.test-script)"
+        npm run "$(params.test-script)" -- --watch=false
+      fi
       npm run "$(params.build-script)"
       test -d "$(params.dist-dir)" || { echo "No existe $(params.dist-dir) despues del build"; exit 1; }
       rm -rf "$SRC/$(params.output-dir)"

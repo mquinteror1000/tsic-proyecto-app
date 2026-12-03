@@ -116,12 +116,17 @@ tsic-proyecto-app/
 Cada `git push` a `main` dispara, por webhook de GitHub, este pipeline (`tsic-frontend-pipeline`):
 
 ```text
-fetch-source ─┬─ build-frontend-app (npm) ── build-frontend (kaniko) ── update-gitops-frontend
-              ├─ build-catalogo (kaniko) ─────────────────────────────── update-gitops-catalogo
-              ├─ build-pedidos  (kaniko) ─────────────────────────────── update-gitops-pedidos
-              └─ build-lealtad  (kaniko) ─────────────────────────────── update-gitops-lealtad
+fetch-source ─┬─ build-frontend-app (npm ci · pruebas · build) ── build-frontend (kaniko) ──┐
+              ├─ test-catalogo (pytest) ── build-catalogo (kaniko) ──────────────────────┤
+              ├─ test-pedidos  (pytest) ── build-pedidos  (kaniko) ──────────────────────┤
+              └─ test-lealtad  (pytest) ── build-lealtad  (kaniko) ──────────────────────┤
+                                                                                         ▼
+          update-gitops-frontend → update-gitops-catalogo → update-gitops-pedidos → update-gitops-lealtad
 ```
 
+- **Pruebas primero**: pytest en cada backend (task `python-tests`) y vitest en el frontend
+  (dentro de `npm-build`). Si una prueba falla, no se construye esa imagen y **no se despliega
+  nada**: la actualización del repo GitOps espera a que pasen todas las pruebas (todo o nada).
 - Las imágenes se publican en Docker Hub con **tag = SHA del commit**.
 - `update-gitops-manifest` cambia **solo** la imagen de su servicio en el repo GitOps (no toca
   sidecars) y reintenta el push si otro paso escribió antes. Argo CD despliega el cambio.
@@ -134,7 +139,8 @@ fetch-source ─┬─ build-frontend-app (npm) ── build-frontend (kaniko) �
 | Archivo en `tekton/` | Contenido |
 |---|---|
 | `task-git-clone-simple.yaml` | clona el repo |
-| `task-npm-build.yaml` | compila el frontend |
+| `task-python-tests.yaml` | corre pytest de un backend |
+| `task-npm-build.yaml` | instala dependencias, corre las pruebas y compila el frontend |
 | `task-kaniko-build-subdir.yaml` | construye y publica una imagen |
 | `task-update-gitops-manifest.yaml` | actualiza el tag en el repo GitOps |
 | `pipeline.yaml` | el pipeline completo |
@@ -169,6 +175,25 @@ kubectl apply -f tekton/
 
 Después, en GitHub: *Settings → Webhooks* del repo de la app → `https://webhook.cafetsic.com/`,
 tipo `application/json`, evento *push*.
+
+## Pruebas
+
+| Dónde | Herramienta | Qué cubren |
+|---|---|---|
+| `svc-catalogo/tests/` | pytest | validación de productos, permisos de trabajador (JWT), `/health`, `/metrics` |
+| `svc-pedidos/tests/` | pytest | carrito válido, **10 % en puntos**, inventario insuficiente, flujo de estados, permisos, métrica de negocio |
+| `svc-lealtad/tests/` | pytest | registro, sesiones JWT (8 h, vencidas), freno a fuerza bruta, acreditar/canjear puntos |
+| `frontend/src/app/app.spec.ts` | vitest | carrito (total y puntos), inventario, horario, íconos |
+
+Las pruebas de backend no necesitan Postgres: `tests/conftest.py` usa una conexión de BD falsa.
+
+```bash
+cd svc-pedidos
+pip install -r requirements.txt -r requirements-dev.txt
+python -m pytest -q
+
+cd frontend && npm test -- --watch=false
+```
 
 ## Desarrollo local
 

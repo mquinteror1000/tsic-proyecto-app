@@ -1,4 +1,5 @@
-# Pipeline: clonar -> compilar frontend -> construir 4 imagenes -> actualizar repo GitOps
+# Pipeline: clonar -> pruebas -> compilar frontend -> construir 4 imagenes (tag = SHA) -> actualizar repo GitOps
+# Todo o nada: la actualizacion del repo GitOps empieza solo si pasaron TODAS las pruebas.
 apiVersion: tekton.dev/v1
 kind: Pipeline
 metadata:
@@ -33,12 +34,50 @@ spec:
     workspaces:
     - name: output
       workspace: shared-workspace
+  - name: test-catalogo
+    runAfter:
+    - fetch-source
+    taskRef:
+      kind: Task
+      name: python-tests
+    params:
+    - name: context-dir
+      value: svc-catalogo
+    workspaces:
+    - name: source
+      workspace: shared-workspace
+  - name: test-pedidos
+    runAfter:
+    - fetch-source
+    taskRef:
+      kind: Task
+      name: python-tests
+    params:
+    - name: context-dir
+      value: svc-pedidos
+    workspaces:
+    - name: source
+      workspace: shared-workspace
+  - name: test-lealtad
+    runAfter:
+    - fetch-source
+    taskRef:
+      kind: Task
+      name: python-tests
+    params:
+    - name: context-dir
+      value: svc-lealtad
+    workspaces:
+    - name: source
+      workspace: shared-workspace
   - name: build-frontend-app
     params:
     - name: context-dir
       value: frontend
     - name: dist-dir
       value: dist/cafeteria-tsic/browser
+    - name: test-script
+      value: test
     runAfter:
     - fetch-source
     taskRef:
@@ -70,7 +109,7 @@ spec:
     - name: context-dir
       value: svc-catalogo
     runAfter:
-    - fetch-source
+    - test-catalogo
     taskRef:
       kind: Task
       name: kaniko-build-subdir
@@ -84,7 +123,7 @@ spec:
     - name: context-dir
       value: svc-pedidos
     runAfter:
-    - fetch-source
+    - test-pedidos
     taskRef:
       kind: Task
       name: kaniko-build-subdir
@@ -98,7 +137,7 @@ spec:
     - name: context-dir
       value: svc-lealtad
     runAfter:
-    - fetch-source
+    - test-lealtad
     taskRef:
       kind: Task
       name: kaniko-build-subdir
@@ -115,6 +154,9 @@ spec:
       value: $(params.image-repo):$(params.git-revision)
     runAfter:
     - build-frontend
+    - test-catalogo
+    - test-pedidos
+    - test-lealtad
     taskRef:
       kind: Task
       name: update-gitops-manifest
