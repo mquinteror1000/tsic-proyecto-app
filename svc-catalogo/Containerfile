@@ -4,4 +4,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app.py .
 EXPOSE 5000
-CMD ["gunicorn", "-w", "2", "-b", "0.0.0.0:5000", "app:app"]
+# Metricas de Prometheus compartidas entre los workers de gunicorn (modo multiproceso).
+# El directorio se vacia en cada arranque para no arrastrar contadores de una ejecucion anterior.
+ENV PROMETHEUS_MULTIPROC_DIR=/tmp/prometheus-metrics
+CMD ["sh", "-c", "rm -rf \"$PROMETHEUS_MULTIPROC_DIR\" && mkdir -p \"$PROMETHEUS_MULTIPROC_DIR\" && exec gunicorn -w 2 -b 0.0.0.0:5000 app:app"]

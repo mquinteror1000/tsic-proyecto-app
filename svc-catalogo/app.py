@@ -5,7 +5,7 @@ import logging
 import psycopg2
 from psycopg2.extras import RealDictCursor
 from flask import Flask, jsonify, request, Response
-from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST
+from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST, CollectorRegistry, multiprocess
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger("svc-catalogo")
@@ -63,6 +63,13 @@ def health():
 
 @app.route("/metrics")
 def metrics():
+    # gunicorn corre varios workers: con PROMETHEUS_MULTIPROC_DIR cada worker escribe sus
+    # metricas en archivos compartidos y aqui se suman. Sin esto, cada scrape leia los
+    # contadores de un solo worker y rate()/increase() daban valores erraticos.
+    if os.environ.get("PROMETHEUS_MULTIPROC_DIR"):
+        registry = CollectorRegistry()
+        multiprocess.MultiProcessCollector(registry)
+        return Response(generate_latest(registry), mimetype=CONTENT_TYPE_LATEST)
     return Response(generate_latest(), mimetype=CONTENT_TYPE_LATEST)
 
 @app.route("/api/catalogo/productos", methods=["GET"])
