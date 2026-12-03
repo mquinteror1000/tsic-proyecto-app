@@ -26,6 +26,12 @@ export function nombreSpan(metodo: string | undefined, url: string): string {
   return `${(metodo || 'GET').toUpperCase()} ${new URL(url, 'http://x').pathname}`;
 }
 
+/** Lee url.full de un span del SDK (la API publica de Span no expone sus atributos). */
+export function urlDelSpan(span: object): string | undefined {
+  const url = (span as { attributes?: Record<string, unknown> }).attributes?.['url.full'];
+  return typeof url === 'string' && url ? url : undefined;
+}
+
 export function iniciarTelemetria(): void {
   if (!trazasHabilitadas()) return;
   try {
@@ -51,9 +57,10 @@ export function iniciarTelemetria(): void {
           clearTimingResources: true,
           applyCustomAttributesOnSpan: (span, peticion, resultado) => {
             span.setAttribute('app.pagina', location.pathname);
-            if (resultado instanceof Response && resultado.url) {
-              span.updateName(nombreSpan(peticion instanceof Request ? peticion.method : peticion.method, resultado.url));
-            }
+            // La URL se toma del propio span (url.full): tambien existe cuando no hubo respuesta
+            // (peticion cancelada o pagina cerrada), caso en que antes el span quedaba como "GET".
+            const url = urlDelSpan(span) ?? (resultado instanceof Response ? resultado.url : undefined);
+            if (url) span.updateName(nombreSpan(peticion.method, url));
           },
         }),
       ],

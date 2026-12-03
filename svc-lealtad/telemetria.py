@@ -89,8 +89,27 @@ def cursor_dict():
     if not _activa:
         return RealDictCursor
     try:
+        import psycopg2
         from opentelemetry import trace
-        from opentelemetry.instrumentation.psycopg2 import _new_cursor_factory
-        return _new_cursor_factory(base_factory=RealDictCursor, tracer_provider=trace.get_tracer_provider())
+        from opentelemetry.instrumentation.dbapi import DatabaseApiIntegration
+        from opentelemetry.instrumentation.psycopg2 import Psycopg2Instrumentor, _new_cursor_factory
+        db_api = DatabaseApiIntegration(
+            "opentelemetry.instrumentation.psycopg2",
+            Psycopg2Instrumentor._DATABASE_SYSTEM,
+            connection_attributes=Psycopg2Instrumentor._CONNECTION_ATTRIBUTES,
+            tracer_provider=trace.get_tracer_provider(),
+            connect_module=psycopg2,
+        )
+        base = _new_cursor_factory(db_api=db_api, base_factory=RealDictCursor)
+
+        class CursorDictTrazado(base):
+            # La fabrica sola no conoce la conexion: sin esto sus spans no llevan db.name/host
+            # y Tempo dibujaba Postgres dos veces en el mapa ("cafetsic" y "postgresql").
+            def execute(self, *args, **kwargs):
+                if not db_api.database:
+                    db_api.get_connection_attributes(self.connection)
+                return super().execute(*args, **kwargs)
+
+        return CursorDictTrazado
     except Exception:
         return RealDictCursor
