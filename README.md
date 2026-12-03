@@ -95,6 +95,7 @@ Todos los backend son Python 3.12 + Flask + gunicorn (2 workers) y exponen:
 | `JWT_SECRET`, `TRABAJADORES_PASSWORD` | Secret `cafetsic-auth-secret` | firma de sesiones; contraseña inicial de trabajadores |
 | `LEALTAD_URL` | manifiesto de svc-pedidos | URL interna de svc-lealtad |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `OTEL_SDK_DISABLED` | manifiestos | trazas |
+| (frontend) `core/telemetria.ts` | código | trazas del navegador: cada llamada a `/api/` crea un span `frontend-web` y envía `traceparent`; exporta a `/otlp/v1/traces` (se apaga en localhost) |
 | `FALLA_5XX_PORCENTAJE` | manifiestos | Demo 3: % de peticiones `/api/` que responden 500 (0 = apagado; `/health` y `/metrics` no fallan). Tráfico de prueba: `demo/trafico.sh` |
 
 Los servicios crean y migran su esquema solos al arrancar (con un *advisory lock* de Postgres
