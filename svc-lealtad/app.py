@@ -23,6 +23,9 @@ import jwt
 import psycopg2
 from psycopg2.extras import RealDictCursor
 from flask import Flask, jsonify, request, Response, g
+from werkzeug.exceptions import HTTPException
+
+import telemetria
 from werkzeug.security import generate_password_hash, check_password_hash
 from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST, CollectorRegistry, multiprocess
 
@@ -31,6 +34,8 @@ logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger(SERVICIO)
 
 app = Flask(__name__)
+telemetria.iniciar(app, SERVICIO)
+CURSOR_DICT = telemetria.cursor_dict()  # RealDictCursor (con trazas si estan activas)
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
 
 HTTP_REQUESTS = Counter("http_requests_total", "Total de peticiones HTTP", ["service", "method", "endpoint", "status"])
@@ -48,8 +53,14 @@ TRABAJADORES = [
 ]
 
 
+def traza():
+    """trace_id/span_id del span actual: permite saltar de un log en Loki a su traza en Tempo."""
+    trace_id, span_id = telemetria.ids()
+    return {"trace_id": trace_id, "span_id": span_id}
+
+
 def log(level, msg, **extra):
-    logger.info(json.dumps({"level": level, "service": SERVICIO, "msg": msg, **extra}, ensure_ascii=False))
+    logger.info(json.dumps({"level": level, "service": SERVICIO, "msg": msg, **traza(), **extra}, ensure_ascii=False))
 
 
 def get_db_connection():
@@ -189,9 +200,18 @@ def record_metrics(response):
         logger.info(json.dumps({
             "level": "ERROR" if response.status_code >= 500 else "INFO",
             "service": SERVICIO, "method": request.method, "path": request.path,
-            "status": response.status_code, "duration_ms": round(latency * 1000, 2),
+            "status": response.status_code, "duration_ms": round(latency * 1000, 2), **traza(),
         }))
     return response
+
+
+@app.errorhandler(Exception)
+def error_no_controlado(e):
+    if isinstance(e, HTTPException):
+        return e
+    telemetria.registrar_excepcion(e)
+    log("ERROR", "error no controlado", ruta=request.path, error=repr(e)[:300])
+    return jsonify({"error": "Ocurrió un error en el servidor. Intenta de nuevo."}), 500
 
 
 @app.route("/health")
@@ -239,7 +259,7 @@ def registro():
 
     conn = get_db_connection()
     try:
-        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+        with conn.cursor(cursor_factory=CURSOR_DICT) as cur:
             cur.execute(
                 """INSERT INTO usuarios (usuario, nombre, apellido, nombre_vaso, password_hash)
                    VALUES (%s,%s,%s,%s,%s) ON CONFLICT (usuario) DO NOTHING
@@ -271,7 +291,7 @@ def login():
 
     conn = get_db_connection()
     try:
-        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+        with conn.cursor(cursor_factory=CURSOR_DICT) as cur:
             cur.execute(
                 """SELECT u.*, COALESCE(s.puntos,0) AS puntos FROM usuarios u
                    LEFT JOIN puntos_saldos s ON s.usuario_id = u.id WHERE u.usuario = %s""", (usuario,))
@@ -293,7 +313,7 @@ def yo():
         return jsonify({"error": "Inicia sesión."}), 401
     conn = get_db_connection()
     try:
-        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+        with conn.cursor(cursor_factory=CURSOR_DICT) as cur:
             cur.execute(
                 """SELECT u.*, COALESCE(s.puntos,0) AS puntos FROM usuarios u
                    LEFT JOIN puntos_saldos s ON s.usuario_id = u.id WHERE u.id = %s""", (int(t["sub"]),))
@@ -314,7 +334,7 @@ def mis_puntos():
     uid = int(t["sub"])
     conn = get_db_connection()
     try:
-        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+        with conn.cursor(cursor_factory=CURSOR_DICT) as cur:
             cur.execute("SELECT puntos FROM puntos_saldos WHERE usuario_id = %s", (uid,))
             s = cur.fetchone()
             cur.execute("""SELECT id, pedido_id, puntos, concepto, creado_en FROM puntos_movimientos

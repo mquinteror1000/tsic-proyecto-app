@@ -20,6 +20,9 @@ import requests
 import psycopg2
 from psycopg2.extras import RealDictCursor
 from flask import Flask, jsonify, request, Response
+from werkzeug.exceptions import HTTPException
+
+import telemetria
 from prometheus_client import (Counter, Gauge, Histogram, generate_latest, CONTENT_TYPE_LATEST,
                                CollectorRegistry, multiprocess)
 
@@ -28,6 +31,8 @@ logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger(SERVICIO)
 
 app = Flask(__name__)
+telemetria.iniciar(app, SERVICIO)
+CURSOR_DICT = telemetria.cursor_dict()  # RealDictCursor (con trazas si estan activas)
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
 
 HTTP_REQUESTS = Counter("http_requests_total", "Total de peticiones HTTP", ["service", "method", "endpoint", "status"])
@@ -45,8 +50,14 @@ SIGUIENTE = {"recibido": "en_preparacion", "en_preparacion": "listo", "listo": "
 ACTIVOS = ("recibido", "en_preparacion", "listo")
 
 
+def traza():
+    """trace_id/span_id del span actual: permite saltar de un log en Loki a su traza en Tempo."""
+    trace_id, span_id = telemetria.ids()
+    return {"trace_id": trace_id, "span_id": span_id}
+
+
 def log(level, msg, **extra):
-    logger.info(json.dumps({"level": level, "service": SERVICIO, "msg": msg, **extra}, ensure_ascii=False))
+    logger.info(json.dumps({"level": level, "service": SERVICIO, "msg": msg, **traza(), **extra}, ensure_ascii=False))
 
 
 def get_db_connection():
@@ -153,9 +164,18 @@ def record_metrics(response):
         logger.info(json.dumps({
             "level": "ERROR" if response.status_code >= 500 else "INFO",
             "service": SERVICIO, "method": request.method, "path": request.path,
-            "status": response.status_code, "duration_ms": round(latency * 1000, 2),
+            "status": response.status_code, "duration_ms": round(latency * 1000, 2), **traza(),
         }))
     return response
+
+
+@app.errorhandler(Exception)
+def error_no_controlado(e):
+    if isinstance(e, HTTPException):
+        return e
+    telemetria.registrar_excepcion(e)
+    log("ERROR", "error no controlado", ruta=request.path, error=repr(e)[:300])
+    return jsonify({"error": "Ocurrió un error en el servidor. Intenta de nuevo."}), 500
 
 
 @app.route("/health")
@@ -248,7 +268,7 @@ def crear_pedido():
     uid = int(t["sub"])
     conn = get_db_connection()
     try:
-        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+        with conn.cursor(cursor_factory=CURSOR_DICT) as cur:
             total, detalle = Decimal("0"), []
             try:
                 for pid, c in sorted(cantidades.items()):  # orden fijo: evita interbloqueos
@@ -282,7 +302,8 @@ def crear_pedido():
                         cur.execute("UPDATE pedidos SET puntos_obtenidos = %s WHERE id = %s", (puntos, pedido_id))
                     conn.commit()
             except Exception as e:
-                log("WARN", "no se pudieron acreditar puntos", pedido_id=pedido_id, detalle=str(e))
+                telemetria.registrar_excepcion(e)
+                log("ERROR", "no se pudieron acreditar puntos (svc-lealtad)", pedido_id=pedido_id, detalle=str(e))
         log("INFO", "pedido creado", pedido_id=pedido_id, total=float(total), metodo="normal")
         return jsonify({"pedido_id": pedido_id, "total": float(total), "puntos_obtenidos": float(obtenidos),
                         "estado": "recibido"}), 201
@@ -303,7 +324,7 @@ def comprar_con_puntos():
     uid = int(t["sub"])
     conn = get_db_connection()
     try:
-        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+        with conn.cursor(cursor_factory=CURSOR_DICT) as cur:
             try:
                 nombre, precio = descontar_inventario(cur, pid, 1)
             except ValueError as e:
@@ -322,6 +343,7 @@ def comprar_con_puntos():
                                         "concepto": f"Canje: {nombre} (pedido #{pedido_id})"})
             except Exception as e:
                 conn.rollback()
+                telemetria.registrar_excepcion(e)
                 log("ERROR", "svc-lealtad no responde", detalle=str(e))
                 return jsonify({"error": "El servicio de puntos no responde, intenta de nuevo."}), 503
             if r.status_code != 201:
@@ -347,7 +369,7 @@ def mis_pedidos():
     if err: return err
     conn = get_db_connection()
     try:
-        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+        with conn.cursor(cursor_factory=CURSOR_DICT) as cur:
             cur.execute(SQL_PEDIDOS + " WHERE p.usuario_id = %s AND p.estado = ANY(%s) GROUP BY p.id ORDER BY p.creado_en",
                         (int(t["sub"]), list(ACTIVOS)))
             activos = cur.fetchall()
@@ -366,7 +388,7 @@ def tablero():
     if err: return err
     conn = get_db_connection()
     try:
-        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+        with conn.cursor(cursor_factory=CURSOR_DICT) as cur:
             cur.execute(SQL_PEDIDOS + " WHERE p.estado = ANY(%s) GROUP BY p.id ORDER BY p.creado_en", (list(ACTIVOS),))
             pedidos = cur.fetchall()
             cur.execute("""
@@ -389,7 +411,7 @@ def cambiar_estado(pedido_id):
     nuevo = (request.get_json(silent=True) or {}).get("estado")
     conn = get_db_connection()
     try:
-        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+        with conn.cursor(cursor_factory=CURSOR_DICT) as cur:
             cur.execute("SELECT estado FROM pedidos WHERE id = %s FOR UPDATE", (pedido_id,))
             p = cur.fetchone()
             if not p:

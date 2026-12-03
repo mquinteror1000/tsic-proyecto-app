@@ -19,6 +19,9 @@ import jwt
 import psycopg2
 from psycopg2.extras import RealDictCursor
 from flask import Flask, jsonify, request, Response
+from werkzeug.exceptions import HTTPException
+
+import telemetria
 from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST, CollectorRegistry, multiprocess
 
 SERVICIO = "svc-catalogo"
@@ -26,6 +29,8 @@ logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger(SERVICIO)
 
 app = Flask(__name__)
+telemetria.iniciar(app, SERVICIO)
+CURSOR_DICT = telemetria.cursor_dict()  # RealDictCursor (con trazas si estan activas)
 app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 * 1024
 
 HTTP_REQUESTS = Counter("http_requests_total", "Total de peticiones HTTP", ["service", "method", "endpoint", "status"])
@@ -60,8 +65,14 @@ DESCRIPCIONES = {
 }
 
 
+def traza():
+    """trace_id/span_id del span actual: permite saltar de un log en Loki a su traza en Tempo."""
+    trace_id, span_id = telemetria.ids()
+    return {"trace_id": trace_id, "span_id": span_id}
+
+
 def log(level, msg, **extra):
-    logger.info(json.dumps({"level": level, "service": SERVICIO, "msg": msg, **extra}, ensure_ascii=False))
+    logger.info(json.dumps({"level": level, "service": SERVICIO, "msg": msg, **traza(), **extra}, ensure_ascii=False))
 
 
 def get_db_connection():
@@ -152,9 +163,18 @@ def record_metrics(response):
         logger.info(json.dumps({
             "level": "ERROR" if response.status_code >= 500 else "INFO",
             "service": SERVICIO, "method": request.method, "path": request.path,
-            "status": response.status_code, "duration_ms": round(latency * 1000, 2),
+            "status": response.status_code, "duration_ms": round(latency * 1000, 2), **traza(),
         }))
     return response
+
+
+@app.errorhandler(Exception)
+def error_no_controlado(e):
+    if isinstance(e, HTTPException):
+        return e
+    telemetria.registrar_excepcion(e)
+    log("ERROR", "error no controlado", ruta=request.path, error=repr(e)[:300])
+    return jsonify({"error": "Ocurrió un error en el servidor. Intenta de nuevo."}), 500
 
 
 @app.route("/health")
@@ -192,7 +212,7 @@ def a_dict(r):
 def listar_productos():
     conn = get_db_connection()
     try:
-        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+        with conn.cursor(cursor_factory=CURSOR_DICT) as cur:
             cur.execute(f"""SELECT {COLUMNAS} FROM productos
                             WHERE activo AND disponible AND inventario > 0 ORDER BY categoria, nombre""")
             return jsonify([a_dict(r) for r in cur.fetchall()]), 200
@@ -222,7 +242,7 @@ def admin_listar():
     if (e := exigir_trabajador()): return e
     conn = get_db_connection()
     try:
-        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+        with conn.cursor(cursor_factory=CURSOR_DICT) as cur:
             cur.execute(f"SELECT {COLUMNAS} FROM productos WHERE activo ORDER BY categoria, nombre")
             return jsonify([a_dict(r) for r in cur.fetchall()]), 200
     finally:
@@ -286,7 +306,7 @@ def admin_crear():
     cols = list(campos)
     conn = get_db_connection()
     try:
-        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+        with conn.cursor(cursor_factory=CURSOR_DICT) as cur:
             cur.execute(f"INSERT INTO productos ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))}) "
                         f"RETURNING {COLUMNAS}", [campos[c] for c in cols])
             r = cur.fetchone()
@@ -308,7 +328,7 @@ def admin_modificar(pid):
     sets = ", ".join(f"{c} = %s" for c in campos) + ", actualizado_en = NOW()"
     conn = get_db_connection()
     try:
-        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+        with conn.cursor(cursor_factory=CURSOR_DICT) as cur:
             cur.execute(f"UPDATE productos SET {sets} WHERE id = %s AND activo RETURNING {COLUMNAS}",
                         [*campos.values(), pid])
             r = cur.fetchone()
