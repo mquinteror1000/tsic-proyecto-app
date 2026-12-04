@@ -51,7 +51,19 @@ spec:
       npm ci --no-audit --no-fund
       if [ -n "$(params.test-script)" ]; then
         echo "== Pruebas: npm run $(params.test-script)"
-        npm run "$(params.test-script)" -- --watch=false
+        # Vitest espera solo 60 s (fijo) a que arranque su proceso de pruebas; con el nodo
+        # saturado eso a veces no alcanza. Solo en ese caso (falla de arranque, no de una
+        # prueba) se reintenta una vez.
+        rc=0; npm run "$(params.test-script)" -- --watch=false > /tmp/pruebas.log 2>&1 || rc=$?
+        cat /tmp/pruebas.log
+        if [ "$rc" != 0 ]; then
+          if grep -q -e "Timeout waiting for worker" -e "Failed to start .* worker" /tmp/pruebas.log; then
+            echo "== Vitest no arrancó a tiempo (nodo saturado): reintento"
+            npm run "$(params.test-script)" -- --watch=false
+          else
+            exit 1
+          fi
+        fi
       fi
       npm run "$(params.build-script)"
       test -d "$(params.dist-dir)" || { echo "No existe $(params.dist-dir) despues del build"; exit 1; }
