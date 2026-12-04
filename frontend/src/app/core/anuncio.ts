@@ -7,4 +7,4 @@
 export const ANUNCIO = '';
 
 /** Version visible en el pie de pagina (MAYOR.MENOR.PARCHE). */
-export const VERSION_TIENDA = '1.0.14';
+export const VERSION_TIENDA = '1.0.15';
