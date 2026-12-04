@@ -72,7 +72,7 @@ spec:
     interceptors:
     - params:
       - name: filter
-        value: body.repository.full_name == 'mquinteror1000/tsic-proyecto-app'
+        value: body.repository.full_name == 'mquinteror1000/tsic-proyecto-app' && !body.head_commit.message.contains('[skip ci]')
       ref:
         kind: ClusterInterceptor
         name: cel

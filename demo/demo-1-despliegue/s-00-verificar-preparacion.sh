@@ -21,11 +21,15 @@ if k get ns tienda >/dev/null 2>&1; then
   el=$(k -n tekton-pipelines get pods -l eventlistener=github-listener -o jsonpath='{.items[0].status.containerStatuses[0].ready}')
   [ "$el" = true ] && ok "EventListener de Tekton (recibe el webhook de GitHub) listo" || falla "EventListener no está listo"
   ultima=$(k -n tekton-pipelines get pipelinerun --sort-by=.metadata.creationTimestamp -o jsonpath='{range .items[*]}{.metadata.name} {.status.conditions[0].reason}{"\n"}{end}' | tail -1)
-  case "$ultima" in *Succeeded) ok "última PipelineRun: $ultima" ;; *Running) aviso "hay una PipelineRun corriendo: $ultima (espera a que termine)" ;; *) falla "última PipelineRun: $ultima" ;; esac
+  case "$ultima" in *Succeeded) ok "última PipelineRun: $ultima" ;; *Running) aviso "hay una PipelineRun corriendo: $ultima (espera a que termine)" ;; *Cancelled) aviso "última PipelineRun cancelada: $ultima (no impide la demo)" ;; *) falla "última PipelineRun: $ultima" ;; esac
   app=$(k -n argocd get application cafetsic-frontend -o jsonpath='{.status.sync.status} {.status.health.status}')
   [ "$app" = "Synced Healthy" ] && ok "Argo CD cafetsic-frontend Synced/Healthy" || falla "Argo CD cafetsic-frontend: $app"
   sha=$(sha_en_cluster)
-  [ "$sha" = "$(git rev-parse origin/main)" ] && ok "producción corre el último commit (${sha:0:7})" || aviso "producción corre ${sha:0:7}; el último commit es $(git rev-parse --short origin/main)"
+  if git diff --quiet "$sha" origin/main -- frontend svc-catalogo svc-pedidos svc-lealtad 2>/dev/null; then
+    ok "producción (${sha:0:7}) tiene el código al día"
+  else
+    aviso "producción corre ${sha:0:7} y hay cambios de código posteriores en main"
+  fi
 else
   falla "sin acceso a kubectl para observar (ssh $SSH_K8S)"
 fi
