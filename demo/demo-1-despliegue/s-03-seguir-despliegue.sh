@@ -25,6 +25,7 @@ while :; do
       case "$razon" in
         Succeeded) printf '  %s✔%s %-8s %s\n' "$V" "$X" "$(t)" "$tarea" ;;
         Running|Pending) printf '    %-8s %s… (%s)\n' "$(t)" "$tarea" "$razon" ;;
+        ExceededNodeResources) printf '  %s…%s %-8s %s espera CPU/RAM libre en el nodo (normal)\n' "$A" "$X" "$(t)" "$tarea" ;;
         *) printf '  %s✘%s %-8s %s (%s)\n' "$R" "$X" "$(t)" "$tarea" "$razon" ;;
       esac
     fi
