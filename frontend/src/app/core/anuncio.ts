@@ -4,7 +4,7 @@
 // Formato fijo (los scripts dependen de el): una constante por linea, entre comillas simples.
 
 /** Banner en la parte superior de la tienda ('' = sin banner). */
-export const ANUNCIO = '¡2x1 en lattes hoy! ☕';
+export const ANUNCIO = '';
 
 /** Version visible en el pie de pagina (MAYOR.MENOR.PARCHE). */
-export const VERSION_TIENDA = '1.0.3';
+export const VERSION_TIENDA = '1.0.4';
