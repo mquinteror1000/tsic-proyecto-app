@@ -31,13 +31,16 @@ El texto del anuncio admite acentos, signos y emojis, hasta 120 caracteres, pero
 | Ensayo (2026-12-03) | Push → PipelineRun | Pruebas OK | Pipeline terminado | Argo CD + pods | Visible en la tienda |
 |---|---|---|---|---|---|
 | Clúster tranquilo | 2 s | 1 min | 5 min 24 s | +1 s | **5 min 28 s** |
+| Tras reiniciar los workers (banner) | 3 s | 49 s | 2 min 57 s | +1 s | **2 min 59 s** |
+| Tras reiniciar los workers (quitar banner) | 3 s | — | 2 min 40 s | +19 s | **2 min 59 s** |
 | fed45 saturado | 4 s | 2 min 20 s | falló a los 11 min ¹ | — | — |
 
 ¹ Vitest no alcanzó a arrancar en 60 s; el pipeline ahora reintenta las pruebas una vez en ese
 caso. Aun así falló **sin desplegar nada**: la tienda siguió con la versión anterior.
 
-Para que quepa en 4 minutos, **haz el push antes de empezar a hablar** de la Demo 1 (por ejemplo
-al terminar la demo anterior) y explica el flujo mientras `s-03` va marcando las tareas. Dos
+Con el clúster sano tarda ~3 min: **haz el push al empezar** y explica el flujo mientras `s-03`
+va marcando las tareas. Si fed45 se ve lento (`s-00` o `uptime`), haz el push al terminar la demo
+anterior. Si lleva muchas horas encendido y lento, reinicia los workers uno por uno antes de presentar. Dos
 pipelines a la vez saturan fed45: **no hagas otro push al repo de la app** mientras uno corre.
 Los commits con `[skip ci]` en el mensaje no disparan el pipeline.
 

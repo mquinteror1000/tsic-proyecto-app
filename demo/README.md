@@ -6,6 +6,6 @@ cada carpeta solo revisa que todo esté listo: córrelo antes de presentar.
 
 | Demo | Carpeta | Duración |
 |---|---|---|
-| 1. Despliegue: cambio de banner → commit → Tekton → Argo CD → visible en la tienda | [`demo-1-despliegue/`](demo-1-despliegue/) | 4 min (+ pipeline de ~5.5 min) |
+| 1. Despliegue: cambio de banner → commit → Tekton → Argo CD → visible en la tienda | [`demo-1-despliegue/`](demo-1-despliegue/) | 4 min (el pipeline tarda ~3 min) |
 | 2. Resiliencia: borrar el pod de la BD; escalar a mano y que Argo CD lo corrija | [`demo-2-resiliencia/`](demo-2-resiliencia/) | 3 min |
 | 3. Observabilidad: errores 5xx → Grafana → log → traza → Telegram → resuelto | [`demo-3-errores-5xx/`](demo-3-errores-5xx/) | 4 min |
