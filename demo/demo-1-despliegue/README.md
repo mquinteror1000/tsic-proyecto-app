@@ -26,7 +26,7 @@ Rúbrica: *"Cambio visible en la tienda (precio, banner, versión) → commit �
 
 El texto del anuncio admite acentos, signos y emojis, hasta 120 caracteres, pero no `' \ | &`.
 
-## Lo importante: el pipeline tarda más que la demo
+## Lo importante: cuánto tarda el pipeline
 
 | Ensayo (2026-12-03) | Push → PipelineRun | Pruebas OK | Pipeline terminado | Argo CD + pods | Visible en la tienda |
 |---|---|---|---|---|---|
